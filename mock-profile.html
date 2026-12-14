@@ -3,19 +3,27 @@
   <head>
     <meta charset="UTF-8" />
     <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+    <link rel="canonical" href="https://steamcommunity.com/profiles/76561199102757090/" />
     <title>Mock Steam Profile — Steam Profile Designer</title>
     <style>
       * { box-sizing: border-box; }
-      html, body { margin: 0; min-width: 1920px; background: #1b2838; }
+      html, body { margin: 0; background: #1b2838; }
       body { color: #c6d4df; font-family: 'Motiva Sans', 'Segoe UI', Roboto, Arial, sans-serif; font-size: 13px; }
       a { color: #66c0f4; text-decoration: none; }
+      /* Steam's profile background node spans the window. Up to 1920 px Steam
+         paints the bitmap 1:1; `.full_width_background` stretches it to 100%,
+         which is what makes fixed-width showcases slide out of alignment. */
       .profile_page {
-        width: 1920px;
+        width: 100%;
         min-height: 1400px;
         background-color: #1b2838;
         background-repeat: no-repeat;
         background-position: top center;
-        background-size: 1920px 1080px;
+        background-size: auto;
+      }
+      .profile_page.full_width_background { background-size: 100%; }
+      @media (max-width: 1920px) {
+        .profile_page.has_profile_background.full_width_background { background-size: auto; }
       }
       .steam-nav {
         height: 104px;
@@ -85,7 +93,7 @@
         color: #c6d4df;
         background: linear-gradient(180deg, rgba(43, 59, 76, 0.82), rgba(31, 44, 58, 0.82));
       }
-      .showcase_content { display: block; }
+      .showcase_content { display: block; padding: 0 11px; }
       .showcase_content.featured img { display: block; width: 630px; height: 420px; object-fit: cover; }
       .showcase_content.artwork { display: flex; gap: 9px; }
       .showcase_content.artwork img { display: block; height: 300px; object-fit: cover; }
@@ -125,14 +133,50 @@
         object-fit: cover;
         border-radius: 2px;
       }
-      .side-card {
-        background: rgba(18, 28, 40, 0.82);
+      /* Right column of the 2026 profile layout: status, counts and top friends.
+         These classes are what the live page uses, so the mock reads the same. */
+      .profile_rightcol {
+        padding: 10px;
+        background: rgba(0, 0, 0, 0.3);
         border-radius: 4px;
-        padding: 12px;
-        min-height: 88px;
       }
-      .side-card h3 { margin: 0 0 8px; font-size: 12px; font-weight: 600; letter-spacing: 0.04em; color: #8f9fb0; text-transform: uppercase; }
-      .side-card p { margin: 0; color: #a9b8c7; line-height: 1.5; }
+      .responsive_status_info { padding-bottom: 14px; }
+      .profile_in_game_header { color: #57cbde; font-size: 13px; }
+      .profile_in_game_name { margin-top: 4px; color: #8f9fb0; font-size: 12px; }
+      .profile_counts { display: flex; flex-direction: column; gap: 9px; padding: 10px 0 16px; }
+      .profile_count_link { display: flex; justify-content: space-between; color: #c6d4df; font-size: 13px; }
+      .profile_count_link:hover .count_link_label { color: #66c0f4; }
+      .profile_count_link .profile_count_link_total { color: #8f9fb0; }
+      .profile_topfriends {
+        display: flex;
+        flex-direction: column;
+        gap: 10px;
+        padding-top: 12px;
+        border-top: 1px solid rgba(255, 255, 255, 0.06);
+      }
+      .friend_block { display: flex; align-items: center; gap: 8px; }
+      .friend_block .friend_avatar {
+        width: 28px;
+        height: 28px;
+        border-radius: 2px;
+        background: linear-gradient(135deg, #3a4d63, #1b2838);
+      }
+      .friend_block .friend_name { font-size: 12px; color: #c6d4df; }
+      .friend_block .friend_status { font-size: 11px; color: #8f9fb0; }
+      .friendPlayerLevel {
+        margin-left: auto;
+        width: 26px;
+        height: 26px;
+        border-radius: 50%;
+        display: flex;
+        align-items: center;
+        justify-content: center;
+        font-size: 11px;
+        font-weight: 700;
+        color: #1b2838;
+        background: #d8b34a;
+        border: 2px solid #8a6d1f;
+      }
       .fake-badge { display: inline-block; background: #2c3e50; border-radius: 4px; padding: 2px 7px; font-size: 11px; color: #cdd9e5; margin: 3px 4px 0 0; }
 
       /* Wide-window check: Steam's content column stays 976 px and the 1920 px
@@ -243,42 +287,120 @@
         </div>
 
         <div class="profile_rightcol">
-          <div class="side-card">
-            <h3>Статус</h3>
-            <p>В сети. Это локальная страница для проверки измерений и наложения композиции.</p>
+          <div class="responsive_status_info">
+            <div class="profile_in_game_header">В сети</div>
+            <div class="profile_in_game_name">Играет в Steam</div>
           </div>
-          <div class="side-card">
-            <h3>Значки</h3>
-            <span class="fake-badge">GIF</span>
-            <span class="fake-badge">1920 px</span>
-            <span class="fake-badge">cut-out</span>
+          <div class="profile_counts">
+            <a class="profile_count_link" href="#"><span class="count_link_label">Игры</span><span class="profile_count_link_total">57</span></a>
+            <a class="profile_count_link" href="#"><span class="count_link_label">Значки</span><span class="profile_count_link_total">9</span></a>
+            <a class="profile_count_link" href="#"><span class="count_link_label">Обзоры</span><span class="profile_count_link_total">28</span></a>
+            <a class="profile_count_link" href="#"><span class="count_link_label">Иллюстрации</span><span class="profile_count_link_total">6</span></a>
           </div>
-          <div class="side-card">
-            <h3>О странице</h3>
-            <p>
-              Классы и размеры повторяют настоящий профиль Steam: <code>.profile_page</code>,
-              <code>.profile_leftcol</code>, <code>.profile_customization</code>,
-              <code>.showcase_content</code>.
-            </p>
+          <div class="profile_topfriends">
+            <div class="friend_block">
+              <div class="friend_avatar"></div>
+              <div>
+                <div class="friend_name">sherri</div>
+                <div class="friend_status">в сети</div>
+              </div>
+              <div class="friendPlayerLevel">31</div>
+            </div>
+            <div class="friend_block">
+              <div class="friend_avatar"></div>
+              <div>
+                <div class="friend_name">Reeperbahn</div>
+                <div class="friend_status">в сети</div>
+              </div>
+              <div class="friendPlayerLevel">30</div>
+            </div>
+            <div class="friend_block">
+              <div class="friend_avatar"></div>
+              <div>
+                <div class="friend_name">weltuna</div>
+                <div class="friend_status">в игре</div>
+              </div>
+              <div class="friendPlayerLevel">29</div>
+            </div>
           </div>
         </div>
       </div>
     </div>
     <script>
+      // Steam embeds the viewed profile's id here; readSteamId uses it on vanity
+      // URLs (/id/name), where neither the path nor the canonical link has it.
+      window.g_rgProfileData = {
+        url: 'https://steamcommunity.com/profiles/76561199102757090/',
+        steamid: '76561199102757090',
+      }
+      const hash = location.hash.toLowerCase()
       // Hash switch: #spdwide emulates a window wider than Steam's 1920 px
       // background, where the old scale formula made the preview too large.
-      if (location.hash.toLowerCase().includes('wide')) {
+      if (hash.includes('wide')) {
         document.documentElement.classList.add('spd-wide')
+      }
+      // #spdfull emulates Steam Profile Modifier's "full screen" background:
+      // Steam's `.full_width_background` plus an inline `background-size: 100%`
+      // (exactly what the live page has). Fixed-width showcases cannot line up
+      // with a stretched bitmap, which is what the editor's 1:1 switch fixes.
+      if (hash.includes('spdfull')) {
+        const page = document.querySelector('.profile_page')
+        if (page) {
+          page.classList.add('full_width_background')
+          page.style.backgroundSize = '100% auto'
+        }
+      }
+      // #spdseam paints a synthetic 1920×1080 background and puts the exact
+      // 630×420 crop at the featured showcase's design slot (495, 256) into the
+      // showcase image. At 1:1 the two halves are continuous; when the page
+      // stretches the background the seam is obvious. Combine with #spdfull.
+      if (hash.includes('seam')) {
+        const page = document.querySelector('.profile_page')
+        const img = document.querySelector('.showcase_content.featured img')
+        if (page && img) {
+          const bg = document.createElement('canvas')
+          bg.width = 1920
+          bg.height = 1080
+          const g = bg.getContext('2d')
+          g.fillStyle = '#101b26'
+          g.fillRect(0, 0, 1920, 1080)
+          g.strokeStyle = 'rgba(120, 200, 255, 0.32)'
+          g.lineWidth = 1
+          for (let x = 0; x <= 1920; x += 40) {
+            g.beginPath()
+            g.moveTo(x + 0.5, 0)
+            g.lineTo(x + 0.5, 1080)
+            g.stroke()
+          }
+          for (let y = 0; y <= 1080; y += 40) {
+            g.beginPath()
+            g.moveTo(0, y + 0.5)
+            g.lineTo(1920, y + 0.5)
+            g.stroke()
+          }
+          g.strokeStyle = '#ffcc33'
+          g.lineWidth = 3
+          g.beginPath()
+          g.arc(495 + 315, 256 + 210, 120, 0, Math.PI * 2)
+          g.stroke()
+          page.style.backgroundImage = `url("${bg.toDataURL('image/png')}")`
+          const fg = document.createElement('canvas')
+          fg.width = 630
+          fg.height = 420
+          fg.getContext('2d').drawImage(bg, 495, 256, 630, 420, 0, 0, 630, 420)
+          img.src = fg.toDataURL('image/png')
+          img.style.objectFit = 'fill'
+        }
       }
       // #spdnobg removes the background image, like a profile that relies on
       // just the page colour (the fallback frame is used then).
-      if (location.hash.toLowerCase().includes('nobg')) {
+      if (hash.includes('nobg')) {
         const page = document.querySelector('.profile_page')
         if (page) page.style.backgroundImage = 'none'
       }
       // Hash switch: #spdvideo adds SPM's animated <video> background so the
       // editor's video capture path can be tested locally.
-      if (location.hash.toLowerCase().includes('video')) {
+      if (hash.includes('video')) {
         const page = document.querySelector('.profile_page')
         if (page) page.style.backgroundImage = 'none'
         const wrap = document.createElement('div')

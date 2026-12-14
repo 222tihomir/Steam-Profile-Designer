@@ -6,7 +6,7 @@ import { MAX_GIF_FRAMES, buildGifTimeline, gifFrameLimit, gifMaster } from '../s
 import { hasAnimatedLayers, hasVideoBackground } from '../shared/render'
 import { cornerColor, normalizeKeying } from '../shared/keying'
 import { catalogThumbUrl, searchCatalog } from '../shared/steam/catalog'
-import { UPLOAD_PAGE } from '../shared/steam/page'
+import { UPLOAD_PAGE, canPinBackground } from '../shared/steam/page'
 import type { EditorApi } from './api'
 import { Divider, Icon, NumField, Segmented, Toggle } from './bits'
 
@@ -981,6 +981,8 @@ export function SimplePanel({ api }: { api: EditorApi }) {
   const baseH = selected && record ? record.meta.height * selected.crop.h : 0
   const outW = baseW > 0 && selected ? Math.round(baseW * selected.scale) : 0
   const outH = baseH > 0 && selected ? Math.round(baseH * selected.scale) : 0
+  const paintScale = api.page?.backgroundFrame?.scaleX ?? 1
+  const canPin = !!api.page?.isProfile && !!api.page?.steamId && canPinBackground(api.page)
 
   const setSize = (axis: 'w' | 'h', value: number) => {
     if (!selected) return
@@ -1164,6 +1166,23 @@ export function SimplePanel({ api }: { api: EditorApi }) {
               ? 'Фон профиля определён — он попадёт в готовый файл.'
               : 'Фон профиля не найден. Откройте свой профиль Steam, чтобы фон попал в файл.'}
         </div>
+        {api.page?.isProfile ? (
+          <>
+            <Toggle
+              label="Фон 1:1 — витрины совпадают"
+              hint="Steam (и SPM в режиме Full screen) растягивает фон на всю ширину окна, и витрины съезжают относительно арта. 1:1 возвращает фон к масштабу холста. На окнах до 1920 px Steam и так рисует 1:1."
+              checked={api.backgroundAligned}
+              onChange={api.setBackgroundAligned}
+              disabled={!canPin}
+            />
+            {!api.backgroundAligned && Math.abs(paintScale - 1) > 0.01 ? (
+              <div className="spd-hint" style={{ color: '#e7a33e' }}>
+                Сейчас фон растянут в {paintScale.toFixed(2)}× — на такой ширине окна арт витрин не совпадёт с
+                фоном. Включите 1:1 или сузьте окно до 1920 px.
+              </div>
+            ) : null}
+          </>
+        ) : null}
       </div>
 
       <div className="spd-card">

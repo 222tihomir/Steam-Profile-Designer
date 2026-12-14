@@ -58,6 +58,9 @@ export interface EditorApi {
   toast: (text: string, kind?: 'info' | 'ok' | 'error') => void
   previewOn: boolean
   setPreviewOn: (value: boolean) => void
+  /** The current profile keeps a 1:1 background so showcase slices line up. */
+  backgroundAligned: boolean
+  setBackgroundAligned: (value: boolean) => void
   compare: boolean
   setCompare: (value: boolean) => void
   editableOnPage: boolean

@@ -146,6 +146,16 @@ export function HelpModal({ onClose, surface }: { onClose: () => void; surface: 
         </p>
       </div>
       <div className="spd-card">
+        <div className="spd-title">Фон 1:1 — почему витрины совпадают</div>
+        <p className="spd-hint" style={{ margin: 0 }}>
+          Steam рисует фон 1:1 только на окнах до 1920 px, а шире — растягивает на всю ширину (у Steam Profile
+          Modifier это режим Full screen). Витрины при этом остаются 630/615 px, поэтому арт съезжает
+          относительно фона. На профилях, которые вы оформляете, расширение закрепляет фон на масштабе 1:1: так
+          он совпадает с холстом и с экспортом, а на узких окнах выглядит как обычно. Отключить можно галочкой
+          «Фон 1:1» в панели на странице.
+        </p>
+      </div>
+      <div className="spd-card">
         <div className="spd-title">Прозрачное окно</div>
         <p className="spd-hint" style={{ margin: 0 }}>
           Окно вырезает центр фона. В PNG и GIF прозрачность сохраняется: на странице Steam через неё виден

@@ -196,6 +196,17 @@ export function readSteamId(): string | null {
   if (fromCanonical) return fromCanonical
   const fromLocation = /\/profiles\/(\d{17})/.exec(location.pathname)?.[1]
   if (fromLocation) return fromLocation
+  // Vanity URLs (/id/name) and /my carry no id in the path, but Steam always
+  // embeds the viewed profile's 64-bit id in its profile data object.
+  const data = (window as unknown as { g_rgProfileData?: { steamid?: unknown; url?: unknown } })
+    .g_rgProfileData
+  if (data) {
+    if (typeof data.steamid === 'string' && /^\d{17}$/.test(data.steamid)) return data.steamid
+    if (typeof data.url === 'string') {
+      const fromData = /\/profiles\/(\d{17})/.exec(data.url)?.[1]
+      if (fromData) return fromData
+    }
+  }
   return null
 }
 
@@ -611,6 +622,60 @@ export function anchorFor(state: PageState, kind: ShowcaseKind): AnchorRect | nu
     }
   }
   return null
+}
+
+// ---------------------------------------------------------------------------
+// Background paint scale.
+//
+// A profile background can be painted with `background-size: 100%` on windows
+// wider than 1920 px (`.full_width_background`, which Steam Profile Modifier
+// toggles as "Full Screen"), so the bitmap is stretched. Showcase images keep
+// their fixed 630/615 px width, which means the background slides out from
+// under them: the art no longer matches a 1:1 slice of the 1920 px canvas.
+// Pinning the painted size back to 1920 px restores the coordinate system every
+// export uses, and matches what Steam paints below 1920 px.
+// ---------------------------------------------------------------------------
+
+const PIN_CLASS = 'spd-background-1to1'
+const PIN_STYLE_ID = 'spd-background-1to1-style'
+let pinStyle: HTMLStyleElement | null = null
+let pinnedElement: HTMLElement | null = null
+
+function ensurePinStyle() {
+  if (pinStyle?.isConnected) return
+  pinStyle = document.getElementById(PIN_STYLE_ID) as HTMLStyleElement | null
+  if (pinStyle) return
+  pinStyle = document.createElement('style')
+  pinStyle.id = PIN_STYLE_ID
+  // A class + stylesheet rule instead of an inline style: an author `!important`
+  // rule beats the inline `background-size` Steam Profile Modifier writes, and
+  // removing the class restores the page exactly.
+  pinStyle.textContent = `.${PIN_CLASS}{background-size:${PROFILE_BACKGROUND_WIDTH}px auto!important}`
+  document.head.append(pinStyle)
+}
+
+/** Pin the visible background bitmap to the 1920 px profile canvas. */
+export function pinBackground(element: HTMLElement | null): void {
+  if (!element) return
+  ensurePinStyle()
+  if (pinnedElement && pinnedElement !== element) pinnedElement.classList.remove(PIN_CLASS)
+  pinnedElement = element
+  element.classList.add(PIN_CLASS)
+}
+
+export function unpinBackground(): void {
+  pinnedElement?.classList.remove(PIN_CLASS)
+  pinnedElement = null
+}
+
+/**
+ * Only a single painted bitmap can be pinned. Tiled backgrounds are already
+ * 1:1, and SPM's animated background is a <video> with its own fit.
+ */
+export function canPinBackground(
+  state: Pick<PageState, 'backgroundFrame' | 'backgroundTile' | 'backgroundIsVideo'>,
+): boolean {
+  return !!state.backgroundFrame && !state.backgroundTile && !state.backgroundIsVideo
 }
 
 /** Swap the profile background image and restore it byte for byte afterwards. */

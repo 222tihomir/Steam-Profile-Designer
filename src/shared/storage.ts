@@ -13,6 +13,14 @@ export interface SavedSettings {
   lastProjectId?: string
   panelCollapsed?: boolean
   acknowledgedIntro?: boolean
+  /**
+   * SteamIDs whose profile background is kept at 1:1 with the 1920 px canvas.
+   * Steam stretches the bitmap on wide windows, which moves it out from under
+   * the fixed-width showcases; these are the profiles the user designs here.
+   */
+  alignedProfiles?: string[]
+  /** Profiles where the user explicitly turned the 1:1 background pin off. */
+  stretchedProfiles?: string[]
 }
 
 export async function listProjects(): Promise<ProjectIndexEntry[]> {

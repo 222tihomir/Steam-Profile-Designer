@@ -31,7 +31,16 @@ import {
   saveSettings,
   type SavedSettings,
 } from '../shared/storage'
-import { readPageState, observePage, BackgroundOverride, UPLOAD_PAGE, type PageState } from '../shared/steam/page'
+import {
+  readPageState,
+  observePage,
+  BackgroundOverride,
+  UPLOAD_PAGE,
+  canPinBackground,
+  pinBackground,
+  unpinBackground,
+  type PageState,
+} from '../shared/steam/page'
 import { loadInventoryBackgrounds } from '../shared/steam/inventory'
 import type { EditorApi, InventoryState, PanelTab, SelfTestResult } from './api'
 import { BackgroundPanel, ArtPanel, ExportPanel, PreviewPanel, SimplePanel, WindowPanel } from './panels'
@@ -240,6 +249,11 @@ export default function App({ surface, onHideUi }: AppProps) {
   const [previewOn, setPreviewOn] = useState(surface === 'overlay')
   const [compare, setCompare] = useState(false)
   const [editableOnPage, setEditableOnPage] = useState(surface === 'overlay')
+  // Profiles the user designs here keep a 1:1 background (see the pin effect).
+  const [alignedProfiles, setAlignedProfiles] = useState<string[]>([])
+  const [stretchedProfiles, setStretchedProfiles] = useState<string[]>([])
+  const [settingsReady, setSettingsReady] = useState(false)
+  const pinRef = useRef(false)
 
   const [inventory, setInventory] = useState<InventoryState>({
     items: [],
@@ -398,6 +412,9 @@ export default function App({ surface, onHideUi }: AppProps) {
       try {
         const settings = await loadSettings()
         settingsRef.current = settings
+        if (Array.isArray(settings.alignedProfiles)) setAlignedProfiles(settings.alignedProfiles)
+        if (Array.isArray(settings.stretchedProfiles)) setStretchedProfiles(settings.stretchedProfiles)
+        setSettingsReady(true)
         const [entries, estimate] = await Promise.all([listProjects(), estimateStorage()])
         if (!alive) return
         setProjects(entries)
@@ -490,6 +507,75 @@ export default function App({ surface, onHideUi }: AppProps) {
       if (timer) window.clearTimeout(timer)
     }
   }, [surface, syncPage])
+
+  // ------------------------------------------------------------------ background alignment
+
+  /**
+   * Steam's profile layout can stretch the background bitmap to the window width
+   * (`background-size: 100%`, e.g. SPM's "full screen"). Showcases keep their
+   * fixed 630/615 px width, so the art slides out from under them and no export
+   * can match: an exported slice is a 1:1 crop of the 1920 px canvas. Painting
+   * the background 1:1 again restores the coordinate system the editor uses,
+   * and is exactly what Steam does on windows up to 1920 px.
+   *
+   * Opening the designer on a profile adopts it: that profile is pinned to 1:1
+   * from then on, even with the panel closed. Turning the switch off records the
+   * opposite, so a reload or a new panel does not silently turn it back on.
+   */
+  const setBackgroundAligned = useCallback(
+    (value: boolean) => {
+      const steamId = page?.steamId
+      if (!steamId) {
+        toast('Не удалось определить SteamID профиля', 'error')
+        return
+      }
+      const aligned = value
+        ? [...alignedProfiles.filter((id) => id !== steamId), steamId]
+        : alignedProfiles.filter((id) => id !== steamId)
+      const stretched = value
+        ? stretchedProfiles.filter((id) => id !== steamId)
+        : [...stretchedProfiles.filter((id) => id !== steamId), steamId]
+      setAlignedProfiles(aligned)
+      setStretchedProfiles(stretched)
+      settingsRef.current = { ...settingsRef.current, alignedProfiles: aligned, stretchedProfiles: stretched }
+      void saveSettings(settingsRef.current)
+      toast(
+        value
+          ? 'Фон профиля закреплён 1:1 — витрины совпадают'
+          : 'Фон снова растягивается на всю ширину окна',
+        'ok',
+      )
+    },
+    [alignedProfiles, page?.steamId, stretchedProfiles, toast],
+  )
+
+  useEffect(() => {
+    if (!settingsReady || surface !== 'overlay' || !page?.isProfile || !page.steamId) return
+    const steamId = page.steamId
+    if (alignedProfiles.includes(steamId) || stretchedProfiles.includes(steamId)) return
+    const next = [...alignedProfiles, steamId]
+    setAlignedProfiles(next)
+    settingsRef.current = { ...settingsRef.current, alignedProfiles: next }
+    void saveSettings(settingsRef.current)
+  }, [settingsReady, surface, page?.isProfile, page?.steamId, alignedProfiles, stretchedProfiles])
+
+  useEffect(() => {
+    if (surface !== 'overlay') return
+    const element = page?.backgroundElement ?? null
+    const aligned = !!page?.steamId && alignedProfiles.includes(page.steamId)
+    const shouldPin = settingsReady && !!element && !!page?.isProfile && canPinBackground(page) && aligned
+    const wasPinned = pinRef.current
+    if (shouldPin && element) {
+      pinBackground(element)
+      pinRef.current = true
+    } else if (wasPinned) {
+      unpinBackground()
+      pinRef.current = false
+    }
+    // The pin changes `background-size`, and with it the profile-px → viewport
+    // mapping. Re-read the page so the overlay snaps to the new scale.
+    if (wasPinned !== pinRef.current) syncPage()
+  }, [settingsReady, surface, alignedProfiles, page, syncPage])
 
   // Re-measure once the profile background bitmap's real dimensions are known.
   // Before that the frame uses Steam's 1920×1080 default, which is wrong for a
@@ -1688,6 +1774,8 @@ export default function App({ surface, onHideUi }: AppProps) {
     toast,
     previewOn,
     setPreviewOn,
+    backgroundAligned: !!page?.steamId && alignedProfiles.includes(page.steamId),
+    setBackgroundAligned,
     compare,
     setCompare,
     editableOnPage,
