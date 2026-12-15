@@ -176,6 +176,15 @@ export interface ProjectSlot {
   x: number
   /** Top edge of the showcase image area on the 1920 px profile canvas. */
   y: number
+  /**
+   * Viewport CSS px per profile px of the painted background. Wide Steam
+   * layouts (and SPM's Full screen) paint `background-size: 100%`, stretching
+   * the 1920 px plate; the export has to sample through that same scale.
+   * Missing or 1 means the background is painted 1:1.
+   */
+  paintScale?: number
+  /** Showcase CSS scale relative to the design layout (display / design width). */
+  displayScale?: number
 }
 
 export interface Project {

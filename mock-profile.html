@@ -341,8 +341,8 @@
       }
       // #spdfull emulates Steam Profile Modifier's "full screen" background:
       // Steam's `.full_width_background` plus an inline `background-size: 100%`
-      // (exactly what the live page has). Fixed-width showcases cannot line up
-      // with a stretched bitmap, which is what the editor's 1:1 switch fixes.
+      // (exactly what the live page has). The showcase stays 630 px wide, so
+      // the editor must sample the stretched background region under it.
       if (hash.includes('spdfull')) {
         const page = document.querySelector('.profile_page')
         if (page) {

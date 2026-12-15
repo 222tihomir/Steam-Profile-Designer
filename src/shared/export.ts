@@ -404,7 +404,9 @@ export async function exportProject(
   }
 
   const slotRect = projectSlotRect(project, options.slot)
-  const slot = { x: slotRect.x, y: slotRect.y, w: SHOWCASES[project.target].width, h: project.showcaseHeight }
+  // Already in profile px of the painted background: on a stretched profile the
+  // slot is narrower than the 630/615 px showcase, and planSlices scales it up.
+  const slot = { x: slotRect.x, y: slotRect.y, w: slotRect.w, h: slotRect.h }
 
   // The `slot` background mode samples only the area around the showcase. If the
   // measured page moved the slot outside that area, the export would silently
@@ -498,7 +500,7 @@ export async function exportProject(
   for (const [index, part] of parts.entries()) {
     const fileBase = part.fileName
     if (format === 'png') {
-      const canvas = renderer.renderView(part.rect, scale, 0)
+      const canvas = renderer.renderView(part.rect, part.scale, 0)
       const blob = await canvasToBlob(canvas, 'image/png')
       files.push({
         name: `${fileBase}.png`,
@@ -531,7 +533,7 @@ export async function exportProject(
           total: totalSteps,
         })
       },
-      renderFrame: (frame) => renderer.renderView(part.rect, scale, times[frame] ?? 0),
+      renderFrame: (frame) => renderer.renderView(part.rect, part.scale, times[frame] ?? 0),
     })
     done += delays.length
     onProgress?.({ label: `Часть ${index + 1} из ${parts.length}`, done, total: totalSteps })

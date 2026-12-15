@@ -8,6 +8,7 @@ import {
   type LayerKeying,
   type Project,
   type ProjectIndexEntry,
+  type ProjectSlot,
   type ShowcaseKind,
 } from '../shared/types'
 import { SHOWCASES, clampCanvasHeight, clampShowcaseHeight, projectSlotRect, slotRectFor } from '../shared/geometry'
@@ -34,11 +35,9 @@ import {
 import {
   readPageState,
   observePage,
+  anchorFor,
   BackgroundOverride,
   UPLOAD_PAGE,
-  canPinBackground,
-  pinBackground,
-  unpinBackground,
   type PageState,
 } from '../shared/steam/page'
 import { loadInventoryBackgrounds } from '../shared/steam/inventory'
@@ -249,11 +248,6 @@ export default function App({ surface, onHideUi }: AppProps) {
   const [previewOn, setPreviewOn] = useState(surface === 'overlay')
   const [compare, setCompare] = useState(false)
   const [editableOnPage, setEditableOnPage] = useState(surface === 'overlay')
-  // Profiles the user designs here keep a 1:1 background (see the pin effect).
-  const [alignedProfiles, setAlignedProfiles] = useState<string[]>([])
-  const [stretchedProfiles, setStretchedProfiles] = useState<string[]>([])
-  const [settingsReady, setSettingsReady] = useState(false)
-  const pinRef = useRef(false)
 
   const [inventory, setInventory] = useState<InventoryState>({
     items: [],
@@ -412,9 +406,6 @@ export default function App({ surface, onHideUi }: AppProps) {
       try {
         const settings = await loadSettings()
         settingsRef.current = settings
-        if (Array.isArray(settings.alignedProfiles)) setAlignedProfiles(settings.alignedProfiles)
-        if (Array.isArray(settings.stretchedProfiles)) setStretchedProfiles(settings.stretchedProfiles)
-        setSettingsReady(true)
         const [entries, estimate] = await Promise.all([listProjects(), estimateStorage()])
         if (!alive) return
         setProjects(entries)
@@ -508,75 +499,6 @@ export default function App({ surface, onHideUi }: AppProps) {
     }
   }, [surface, syncPage])
 
-  // ------------------------------------------------------------------ background alignment
-
-  /**
-   * Steam's profile layout can stretch the background bitmap to the window width
-   * (`background-size: 100%`, e.g. SPM's "full screen"). Showcases keep their
-   * fixed 630/615 px width, so the art slides out from under them and no export
-   * can match: an exported slice is a 1:1 crop of the 1920 px canvas. Painting
-   * the background 1:1 again restores the coordinate system the editor uses,
-   * and is exactly what Steam does on windows up to 1920 px.
-   *
-   * Opening the designer on a profile adopts it: that profile is pinned to 1:1
-   * from then on, even with the panel closed. Turning the switch off records the
-   * opposite, so a reload or a new panel does not silently turn it back on.
-   */
-  const setBackgroundAligned = useCallback(
-    (value: boolean) => {
-      const steamId = page?.steamId
-      if (!steamId) {
-        toast('Не удалось определить SteamID профиля', 'error')
-        return
-      }
-      const aligned = value
-        ? [...alignedProfiles.filter((id) => id !== steamId), steamId]
-        : alignedProfiles.filter((id) => id !== steamId)
-      const stretched = value
-        ? stretchedProfiles.filter((id) => id !== steamId)
-        : [...stretchedProfiles.filter((id) => id !== steamId), steamId]
-      setAlignedProfiles(aligned)
-      setStretchedProfiles(stretched)
-      settingsRef.current = { ...settingsRef.current, alignedProfiles: aligned, stretchedProfiles: stretched }
-      void saveSettings(settingsRef.current)
-      toast(
-        value
-          ? 'Фон профиля закреплён 1:1 — витрины совпадают'
-          : 'Фон снова растягивается на всю ширину окна',
-        'ok',
-      )
-    },
-    [alignedProfiles, page?.steamId, stretchedProfiles, toast],
-  )
-
-  useEffect(() => {
-    if (!settingsReady || surface !== 'overlay' || !page?.isProfile || !page.steamId) return
-    const steamId = page.steamId
-    if (alignedProfiles.includes(steamId) || stretchedProfiles.includes(steamId)) return
-    const next = [...alignedProfiles, steamId]
-    setAlignedProfiles(next)
-    settingsRef.current = { ...settingsRef.current, alignedProfiles: next }
-    void saveSettings(settingsRef.current)
-  }, [settingsReady, surface, page?.isProfile, page?.steamId, alignedProfiles, stretchedProfiles])
-
-  useEffect(() => {
-    if (surface !== 'overlay') return
-    const element = page?.backgroundElement ?? null
-    const aligned = !!page?.steamId && alignedProfiles.includes(page.steamId)
-    const shouldPin = settingsReady && !!element && !!page?.isProfile && canPinBackground(page) && aligned
-    const wasPinned = pinRef.current
-    if (shouldPin && element) {
-      pinBackground(element)
-      pinRef.current = true
-    } else if (wasPinned) {
-      unpinBackground()
-      pinRef.current = false
-    }
-    // The pin changes `background-size`, and with it the profile-px → viewport
-    // mapping. Re-read the page so the overlay snaps to the new scale.
-    if (wasPinned !== pinRef.current) syncPage()
-  }, [settingsReady, surface, alignedProfiles, page, syncPage])
-
   // Re-measure once the profile background bitmap's real dimensions are known.
   // Before that the frame uses Steam's 1920×1080 default, which is wrong for a
   // custom SPM background of another size.
@@ -634,11 +556,25 @@ export default function App({ surface, onHideUi }: AppProps) {
     toast('Разметка профиля обновлена', 'ok')
   }, [surface, syncPage, toast])
 
-  /** Measured top-left of a showcase on the live profile canvas. */
-  const originForKind = useCallback(
-    (kind: ShowcaseKind): { x: number; y: number } | null => {
-      const anchor = page?.anchors.find((item) => item.kind === kind)
-      return anchor?.origin ? { x: anchor.origin.x, y: anchor.origin.y } : null
+  /**
+   * Measured showcase position and background scale on the live page.
+   *
+   * `paintScale` is how much Steam stretched the 1920 px background, and
+   * `displayScale` is the showcase's own CSS scale. Passing both lets the
+   * preview and export sample the exact bitmap region under the showcase
+   * instead of assuming a 1:1 canvas.
+   */
+  const slotOverrideForKind = useCallback(
+    (kind: ShowcaseKind): ProjectSlot | null => {
+      if (!page?.anchors.some((item) => item.kind === kind)) return null
+      const anchor = anchorFor(page, kind)
+      if (!anchor?.origin) return null
+      return {
+        x: anchor.origin.x,
+        y: anchor.origin.y,
+        paintScale: anchor.paintScale,
+        displayScale: anchor.displayScale,
+      }
     },
     [page],
   )
@@ -651,8 +587,8 @@ export default function App({ surface, onHideUi }: AppProps) {
    */
   const slotFor = useCallback(
     (kind: ShowcaseKind, height = project.showcaseHeight) =>
-      slotRectFor(kind, height, originForKind(kind) ?? undefined),
-    [originForKind, project.showcaseHeight],
+      slotRectFor(kind, height, slotOverrideForKind(kind) ?? undefined),
+    [slotOverrideForKind, project.showcaseHeight],
   )
 
   const activeSlot = slotFor(project.target)
@@ -1388,10 +1324,11 @@ export default function App({ surface, onHideUi }: AppProps) {
           const ready = assets.hasKeying(layer.assetId, layer.keying)
           if (!ready) throw new Error(`не удалось обработать слой «${layer.name}»`)
         }
-        // The measured showcase origin is an export-time override, not project
-        // state. This keeps exports aligned with the real block without moving
-        // the composition on the next page update.
-        const measured = originForKind(project.target) ?? undefined
+        // The measured showcase origin and background scale are an export-time
+        // override, not project state. This keeps exports aligned with the real
+        // block and with a stretched background without moving the composition
+        // on the next page update.
+        const measured = slotOverrideForKind(project.target) ?? undefined
         const result = await exportProject(
           exportSource,
           assets,
@@ -1421,7 +1358,7 @@ export default function App({ surface, onHideUi }: AppProps) {
         setProgress(null)
       }
     },
-    [assets, busy, originForKind, page?.backgroundVideo, project, surface, toast, videoPlanFor],
+    [assets, busy, page?.backgroundVideo, project, slotOverrideForKind, surface, toast, videoPlanFor],
   )
 
   const downloadFile = useCallback((file: ExportedFile) => {
@@ -1774,8 +1711,6 @@ export default function App({ surface, onHideUi }: AppProps) {
     toast,
     previewOn,
     setPreviewOn,
-    backgroundAligned: !!page?.steamId && alignedProfiles.includes(page.steamId),
-    setBackgroundAligned,
     compare,
     setCompare,
     editableOnPage,

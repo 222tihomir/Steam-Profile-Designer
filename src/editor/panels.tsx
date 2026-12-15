@@ -1,12 +1,12 @@
 import { useEffect, useMemo, useRef, useState } from 'react'
 import type { AssetLibrary } from '../shared/assets'
 import type { BackgroundOption, BlendMode, Layer, LayerKeying, Project, ShowcaseKind } from '../shared/types'
-import { SHOWCASES, SHOWCASE_ORDER, defaultSlotRect, formatBytes, planSlices } from '../shared/geometry'
+import { SHOWCASES, SHOWCASE_ORDER, defaultSlotRect, formatBytes, planSlices, projectSlotRect } from '../shared/geometry'
 import { MAX_GIF_FRAMES, buildGifTimeline, gifFrameLimit, gifMaster } from '../shared/export'
 import { hasAnimatedLayers, hasVideoBackground } from '../shared/render'
 import { cornerColor, normalizeKeying } from '../shared/keying'
 import { catalogThumbUrl, searchCatalog } from '../shared/steam/catalog'
-import { UPLOAD_PAGE, canPinBackground } from '../shared/steam/page'
+import { anchorFor, UPLOAD_PAGE } from '../shared/steam/page'
 import type { EditorApi } from './api'
 import { Divider, Icon, NumField, Segmented, Toggle } from './bits'
 
@@ -294,7 +294,22 @@ export function BackgroundPanel({ api }: { api: EditorApi }) {
 export function WindowPanel({ api }: { api: EditorApi }) {
   const project = api.project
   const selected = project.cutouts.find((c) => c.id === api.selection.cutoutId) ?? project.cutouts[0] ?? null
-  const slot = defaultSlotRect(project.target, project.showcaseHeight)
+  // Mirror the slot the preview and export use: on a profile with a readable
+  // showcase and background frame, the visible region may be narrower than the
+  // design layout when Steam stretches the background to the window width.
+  const anchor =
+    api.page?.anchors.some((item) => item.kind === project.target) && api.page
+      ? anchorFor(api.page, project.target)
+      : null
+  const slot =
+    anchor?.origin
+      ? projectSlotRect(project, {
+          x: anchor.origin.x,
+          y: anchor.origin.y,
+          paintScale: anchor.paintScale,
+          displayScale: anchor.displayScale,
+        })
+      : defaultSlotRect(project.target, project.showcaseHeight)
 
   if (!project.cutouts.length) {
     return (
@@ -981,8 +996,7 @@ export function SimplePanel({ api }: { api: EditorApi }) {
   const baseH = selected && record ? record.meta.height * selected.crop.h : 0
   const outW = baseW > 0 && selected ? Math.round(baseW * selected.scale) : 0
   const outH = baseH > 0 && selected ? Math.round(baseH * selected.scale) : 0
-  const paintScale = api.page?.backgroundFrame?.scaleX ?? 1
-  const canPin = !!api.page?.isProfile && !!api.page?.steamId && canPinBackground(api.page)
+  const paintScale = api.page?.backgroundFrame?.scaleX ?? api.page?.scale ?? 1
 
   const setSize = (axis: 'w' | 'h', value: number) => {
     if (!selected) return
@@ -1166,22 +1180,11 @@ export function SimplePanel({ api }: { api: EditorApi }) {
               ? 'Фон профиля определён — он попадёт в готовый файл.'
               : 'Фон профиля не найден. Откройте свой профиль Steam, чтобы фон попал в файл.'}
         </div>
-        {api.page?.isProfile ? (
-          <>
-            <Toggle
-              label="Фон 1:1 — витрины совпадают"
-              hint="Steam (и SPM в режиме Full screen) растягивает фон на всю ширину окна, и витрины съезжают относительно арта. 1:1 возвращает фон к масштабу холста. На окнах до 1920 px Steam и так рисует 1:1."
-              checked={api.backgroundAligned}
-              onChange={api.setBackgroundAligned}
-              disabled={!canPin}
-            />
-            {!api.backgroundAligned && Math.abs(paintScale - 1) > 0.01 ? (
-              <div className="spd-hint" style={{ color: '#e7a33e' }}>
-                Сейчас фон растянут в {paintScale.toFixed(2)}× — на такой ширине окна арт витрин не совпадёт с
-                фоном. Включите 1:1 или сузьте окно до 1920 px.
-              </div>
-            ) : null}
-          </>
+        {api.page?.isProfile && Math.abs(paintScale - 1) > 0.01 ? (
+          <div className="spd-hint">
+            Фон на странице растянут в {paintScale.toFixed(2)}× на ширину окна — предпросмотр и экспорт
+            подстраиваются под этот масштаб, сам фон не изменяется.
+          </div>
         ) : null}
       </div>
 
@@ -1328,8 +1331,13 @@ export function PreviewPanel({ api }: { api: EditorApi }) {
             <span className="spd-badge">{api.page?.anchors.length ?? 0}</span>
           </div>
           <div className="spd-row between">
-            <span className="spd-hint">Масштаб страницы</span>
-            <span className="spd-badge">{api.page ? api.page.scale.toFixed(2) : '—'}×</span>
+            <span className="spd-hint">Масштаб фона</span>
+            <span className="spd-badge">
+              {api.page
+                ? (api.page.backgroundFrame?.scaleX ?? api.page.scale).toFixed(2)
+                : '—'}
+              ×
+            </span>
           </div>
           <div className="spd-row between">
             <span className="spd-hint">Steam Profile Modifier</span>

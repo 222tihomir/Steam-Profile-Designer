@@ -564,6 +564,10 @@ export interface AnchorRect {
   designWidth: number
   /** Top-left of the image area on the 1920 px profile canvas. */
   origin: { x: number; y: number } | null
+  /** Viewport CSS px per profile px of the background bitmap. */
+  paintScale: number
+  /** Showcase CSS scale relative to the design layout. */
+  displayScale: number
 }
 
 /**
@@ -572,27 +576,30 @@ export interface AnchorRect {
  * The frame width comes from the real showcase image, scaled by the ratio of its
  * first slice: Steam's `.showcase_content` is the full 652 px column while the
  * actual image is 615 or 630 px wide. The profile-px origin comes from the
- * background bitmap's painted rect, so it stays correct when the window is wider
- * than the 1920 px background.
+ * background bitmap's painted rect, and `paintScale` records how much the
+ * background is stretched, so the preview and export can sample the exact
+ * background region currently under the showcase.
  */
 export function anchorFor(state: PageState, kind: ShowcaseKind): AnchorRect | null {
   const showcase = SHOWCASES[kind]
   const designWidth = showcase.width
-  const profileScale = state.backgroundFrame?.scaleX ?? (state.scale || 1)
+  const paintScale = state.backgroundFrame?.scaleX ?? (state.scale || 1)
   const match = state.anchors.find((anchor) => anchor.kind === kind)
   if (match) {
     // The first slice is the image Steam shows for every showcase kind, so its
     // measured width gives the content scale (not `.showcase_content`'s width).
     const firstSlice = showcase.slices[0]?.width ?? designWidth
-    const contentScale = firstSlice > 0 ? match.rect.width / firstSlice : profileScale
+    const displayScale = firstSlice > 0 ? match.rect.width / firstSlice : 1
     const origin =
       match.origin ?? viewportToProfile(state, match.rect.left, match.rect.top)
     return {
       left: match.rect.left,
       top: match.rect.top,
-      width: designWidth * contentScale,
+      width: designWidth * displayScale,
       designWidth,
       origin,
+      paintScale,
+      displayScale,
     }
   }
   if (state.leftColumn) {
@@ -605,9 +612,11 @@ export function anchorFor(state: PageState, kind: ShowcaseKind): AnchorRect | nu
     return {
       left: view.left,
       top: view.top,
-      width: designWidth * profileScale,
+      width: designWidth,
       designWidth,
       origin,
+      paintScale,
+      displayScale: 1,
     }
   }
   if (state.rootRect) {
@@ -616,66 +625,14 @@ export function anchorFor(state: PageState, kind: ShowcaseKind): AnchorRect | nu
     return {
       left: view.left,
       top: view.top,
-      width: designWidth * profileScale,
+      width: designWidth,
       designWidth,
       origin,
+      paintScale,
+      displayScale: 1,
     }
   }
   return null
-}
-
-// ---------------------------------------------------------------------------
-// Background paint scale.
-//
-// A profile background can be painted with `background-size: 100%` on windows
-// wider than 1920 px (`.full_width_background`, which Steam Profile Modifier
-// toggles as "Full Screen"), so the bitmap is stretched. Showcase images keep
-// their fixed 630/615 px width, which means the background slides out from
-// under them: the art no longer matches a 1:1 slice of the 1920 px canvas.
-// Pinning the painted size back to 1920 px restores the coordinate system every
-// export uses, and matches what Steam paints below 1920 px.
-// ---------------------------------------------------------------------------
-
-const PIN_CLASS = 'spd-background-1to1'
-const PIN_STYLE_ID = 'spd-background-1to1-style'
-let pinStyle: HTMLStyleElement | null = null
-let pinnedElement: HTMLElement | null = null
-
-function ensurePinStyle() {
-  if (pinStyle?.isConnected) return
-  pinStyle = document.getElementById(PIN_STYLE_ID) as HTMLStyleElement | null
-  if (pinStyle) return
-  pinStyle = document.createElement('style')
-  pinStyle.id = PIN_STYLE_ID
-  // A class + stylesheet rule instead of an inline style: an author `!important`
-  // rule beats the inline `background-size` Steam Profile Modifier writes, and
-  // removing the class restores the page exactly.
-  pinStyle.textContent = `.${PIN_CLASS}{background-size:${PROFILE_BACKGROUND_WIDTH}px auto!important}`
-  document.head.append(pinStyle)
-}
-
-/** Pin the visible background bitmap to the 1920 px profile canvas. */
-export function pinBackground(element: HTMLElement | null): void {
-  if (!element) return
-  ensurePinStyle()
-  if (pinnedElement && pinnedElement !== element) pinnedElement.classList.remove(PIN_CLASS)
-  pinnedElement = element
-  element.classList.add(PIN_CLASS)
-}
-
-export function unpinBackground(): void {
-  pinnedElement?.classList.remove(PIN_CLASS)
-  pinnedElement = null
-}
-
-/**
- * Only a single painted bitmap can be pinned. Tiled backgrounds are already
- * 1:1, and SPM's animated background is a <video> with its own fit.
- */
-export function canPinBackground(
-  state: Pick<PageState, 'backgroundFrame' | 'backgroundTile' | 'backgroundIsVideo'>,
-): boolean {
-  return !!state.backgroundFrame && !state.backgroundTile && !state.backgroundIsVideo
 }
 
 /** Swap the profile background image and restore it byte for byte afterwards. */

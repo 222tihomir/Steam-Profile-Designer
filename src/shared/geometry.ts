@@ -135,29 +135,68 @@ export function defaultSlotRect(kind: ShowcaseKind, height: number): Rect {
   }
 }
 
+function finiteScale(value: number | undefined): number {
+  return typeof value === 'number' && Number.isFinite(value) && value > 0 ? value : 1
+}
+
 /**
- * Rect of the target showcase. `slot` is an optional measured origin from the
- * live page and stays a per-call override: it is never written back into the
- * project. Keeping the project free of measured coordinates is what makes the
- * featured/artwork/screenshot placement stable — the old auto-sync rewrote the
- * project on every page update and dragged layers around with it.
+ * Measured background paint scale and showcase display scale.
+ *
+ * A wide Steam window can paint the 1920 px background stretched to the window
+ * width. The showcase itself keeps its 630/615 px CSS width, so the portion of
+ * the background under it is narrower in profile coordinates. `paintScale`
+ * maps profile px to CSS px, `displayScale` maps the design showcase size to
+ * its measured CSS size.
+ */
+export function slotScales(slot?: ProjectSlot): { paint: number; display: number } {
+  return { paint: finiteScale(slot?.paintScale), display: finiteScale(slot?.displayScale) }
+}
+
+/**
+ * Rect of the target showcase in profile coordinates. `slot` is an optional
+ * measurement from the live page and stays a per-call override: it is never
+ * written back into the project. Keeping the project free of measured
+ * coordinates is what makes the featured/artwork/screenshot placement stable —
+ * the old auto-sync rewrote the project on every page update and dragged layers
+ * around with it.
+ *
+ * The measured paint scale also shrinks the crop: when Steam stretches the
+ * background 1.33×, the showcase covers 630 / 1.33 profile px of that bitmap.
  */
 export function projectSlotRect(project: Project, slot?: ProjectSlot): Rect {
   const base = defaultSlotRect(project.target, project.showcaseHeight)
-  return { ...base, x: slot?.x ?? base.x, y: slot?.y ?? base.y }
+  const { paint, display } = slotScales(slot)
+  const ratio = display / paint
+  return {
+    ...base,
+    x: slot?.x ?? base.x,
+    y: slot?.y ?? base.y,
+    w: base.w * ratio,
+    h: base.h * ratio,
+  }
 }
 
 /** Same rect without a project, for UI that only knows the target. */
 export function slotRectFor(kind: ShowcaseKind, height: number, slot?: ProjectSlot): Rect {
   const base = defaultSlotRect(kind, height)
-  return { ...base, x: slot?.x ?? base.x, y: slot?.y ?? base.y }
+  const { paint, display } = slotScales(slot)
+  const ratio = display / paint
+  return {
+    ...base,
+    x: slot?.x ?? base.x,
+    y: slot?.y ?? base.y,
+    w: base.w * ratio,
+    h: base.h * ratio,
+  }
 }
 
 export interface SlicePlan {
   id: string
   fileName: string
-  /** Part rect in profile px. */
+  /** Part rect in profile px (already scaled to the current background paint). */
   rect: Rect
+  /** Output px per profile px: the export scale times the background paint. */
+  scale: number
   /** Output width for this part. */
   outWidth: number
   outHeight: number
@@ -178,15 +217,24 @@ export function sliceFileName(kind: ShowcaseKind, index: number): string {
 export function planSlices(project: Project, measuredSlot?: ProjectSlot): SlicePlan[] {
   const showcase = SHOWCASES[project.target]
   const slot = projectSlotRect(project, measuredSlot)
-  const scale = project.export.scale
+  const { paint, display } = slotScales(measuredSlot)
+  const exportScale = project.export.scale
   return showcase.slices.map((slice, index) => {
-    const outWidth = Math.max(1, Math.round(slice.width * scale))
+    const outWidth = Math.max(1, Math.round(slice.width * exportScale))
+    const outHeight = Math.max(1, Math.round(project.showcaseHeight * exportScale))
+    const rect: Rect = {
+      x: slot.x + (slice.x * display) / paint,
+      y: slot.y,
+      w: (slice.width * display) / paint,
+      h: slot.h,
+    }
     return {
       id: slice.id,
       fileName: sliceFileName(project.target, index),
-      rect: { x: slot.x + slice.x, y: slot.y, w: slice.width, h: slot.h },
+      rect,
+      scale: outWidth / rect.w,
       outWidth,
-      outHeight: Math.max(1, Math.round(slot.h * scale)),
+      outHeight,
     }
   })
 }

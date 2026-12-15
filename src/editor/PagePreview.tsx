@@ -72,15 +72,23 @@ export function PagePreview({
   const anchor = page ? anchorFor(page, project.target) : null
   const showcase = SHOWCASES[project.target]
   const fallback = projectSlotRect(project)
-  const scale = anchor ? anchor.width / anchor.designWidth : 1
-  // The canvas shows exactly one showcase. Its origin is the measured position
-  // of that showcase on the live page, so the background slice belongs to that
-  // showcase and not to the first block of the profile.
-  const slot: Rect = anchor?.origin
-    ? { x: anchor.origin.x, y: anchor.origin.y, w: showcase.width, h: project.showcaseHeight }
+  // CSS px per profile px of the painted background. When Steam stretches the
+  // background to the window width this is > 1, and the showcase covers a
+  // narrower profile-px region of that bitmap.
+  const paintScale = anchor?.paintScale ?? 1
+  const displayScale = anchor?.displayScale ?? 1
+  // The canvas shows exactly one showcase: the profile-px rect of the painted
+  // background that actually lies under the showcase on the live page.
+  const view: Rect = anchor?.origin
+    ? {
+        x: anchor.origin.x,
+        y: anchor.origin.y,
+        w: (anchor.width || showcase.width) / paintScale,
+        h: (project.showcaseHeight * displayScale) / paintScale,
+      }
     : fallback
-  const width = anchor?.width ?? slot.w * scale
-  const height = project.showcaseHeight * scale
+  const width = anchor?.width ?? view.w * paintScale
+  const height = project.showcaseHeight * displayScale
   const dpr = Math.min(2, Math.max(1, window.devicePixelRatio || 1))
 
   useEffect(() => {
@@ -96,17 +104,17 @@ export function PagePreview({
     const ctx = canvas.getContext('2d')
     if (!ctx) return
     renderer.update(project, assets)
-    renderer.draw(ctx, slot, time, pixelWidth / slot.w)
-  }, [anchor, assets, assetsVersion, dpr, height, project, renderer, slot, time, visible, width])
+    renderer.draw(ctx, view, time, pixelWidth / view.w)
+  }, [anchor, assets, assetsVersion, dpr, height, project, renderer, time, view, visible, width])
 
   if (!visible || !anchor || width <= 0) return null
 
   const toProfile = (clientX: number, clientY: number) => {
     const rect = containerRef.current?.getBoundingClientRect()
-    if (!rect) return { x: slot.x, y: slot.y }
+    if (!rect) return { x: view.x, y: view.y }
     return {
-      x: slot.x + (clientX - rect.left) / scale,
-      y: slot.y + (clientY - rect.top) / scale,
+      x: view.x + (clientX - rect.left) / paintScale,
+      y: view.y + (clientY - rect.top) / paintScale,
     }
   }
 
@@ -135,15 +143,15 @@ export function PagePreview({
   const selectedFrame =
     selectedLayer && selectedRecord
       ? {
-          left: (selectedLayer.cx - slot.x) * scale,
-          top: (selectedLayer.cy - slot.y) * scale,
+          left: (selectedLayer.cx - view.x) * paintScale,
+          top: (selectedLayer.cy - view.y) * paintScale,
           width: Math.max(
             1,
-            selectedRecord.meta.width * selectedLayer.crop.w * selectedLayer.scale * scale,
+            selectedRecord.meta.width * selectedLayer.crop.w * selectedLayer.scale * paintScale,
           ),
           height: Math.max(
             1,
-            selectedRecord.meta.height * selectedLayer.crop.h * selectedLayer.scale * scale,
+            selectedRecord.meta.height * selectedLayer.crop.h * selectedLayer.scale * paintScale,
           ),
           transform: `translate(-50%, -50%) rotate(${selectedLayer.rotation}deg)`,
         }
@@ -238,7 +246,9 @@ export function PagePreview({
         if (!current) return
         const { x, y } = toProfile(event.clientX, event.clientY)
         if (current.kind === 'frame-height') {
-          onShowcaseHeightChange(clampShowcaseHeight(current.height + (y - current.startY)))
+          // y is in profile px; the height field is in showcase CSS px.
+          const cssDelta = (y - current.startY) * paintScale
+          onShowcaseHeightChange(clampShowcaseHeight(current.height + cssDelta / displayScale))
           return
         }
         if (current.kind === 'layer') {
@@ -311,10 +321,10 @@ export function PagePreview({
                 data-cutout={cutout.id}
                 className={`spd-page-cutout ${selected ? 'selected' : ''}`}
                 style={{
-                  left: (cutout.x - slot.x) * scale,
-                  top: (cutout.y - slot.y) * scale,
-                  width: cutout.w * scale,
-                  height: cutout.h * scale,
+                  left: (cutout.x - view.x) * paintScale,
+                  top: (cutout.y - view.y) * paintScale,
+                  width: cutout.w * paintScale,
+                  height: cutout.h * paintScale,
                   pointerEvents: 'none',
                 }}
               >
