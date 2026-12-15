@@ -1,7 +1,7 @@
 {
   "name": "steam-profile-designer",
   "private": true,
-  "version": "1.0.3",
+  "version": "1.0.4",
   "type": "module",
   "description": "Manifest V3 extension for Chrome, Edge and Chromium that composes Steam backgrounds, transparent cut-outs and your own images/GIFs into showcase artwork, with a live preview on the real profile page.",
   "license": "MIT",
